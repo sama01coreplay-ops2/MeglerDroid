@@ -19,6 +19,10 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- The no-SAF fallback browser (FileBrowserActivity): granted on install on API 19-22, asked
+         at runtime on 23+, and past API 28 scoped storage closes direct paths: the SAF picker
+         (LibraryActivity.pick) is the way in there, hence maxSdkVersion. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <uses-feature android:glEsVersion="0x00020000" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -60,7 +64,25 @@
                 <data android:mimeType="application/vnd.apkm" />
                 <data android:mimeType="application/xapk-package-archive" />
             </intent-filter>
+            <!-- An APK shared to Megler from a file manager or browser ("share"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/vnd.apkm" />
+                <data android:mimeType="application/xapk-package-archive" />
+            </intent-filter>
         </activity>
+
+        <!-- No file picker on the phone (no DocumentsUI): Megler's own browser over the storage. -->
+        <activity
+            android:name=".FileBrowserActivity"
+            android:label="@string/pick_a_file" />
 
         <activity
             android:name=".ProfileActivity"

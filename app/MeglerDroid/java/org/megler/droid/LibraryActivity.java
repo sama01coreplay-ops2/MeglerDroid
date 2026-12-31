@@ -77,9 +77,11 @@ public class LibraryActivity extends Activity {
         });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
-        // An APK or a bundle handed to Megler by another app (a file manager's "open with").
+        // An APK or a bundle handed to Megler by another app (a file manager's "open with", or shared to it).
         Intent i = getIntent();
         if (state == null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) install(i.getData());
+        else if (state == null && Intent.ACTION_SEND.equals(i.getAction())) installShared(i, false);
+        else if (state == null && Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) installShared(i, true);
     }
 
     @Override
@@ -228,14 +230,28 @@ public class LibraryActivity extends Activity {
         }
     }
 
+    /**
+     * Picking a file, with SAF and without it (fork): the Storage Access Framework picker first
+     * (ACTION_OPEN_DOCUMENT -- a DocumentsUI phone, scoped storage included), then the older
+     * ACTION_GET_CONTENT chooser any file manager answers, then Megler's own little browser over
+     * the external storage (a ROM with no picker at all; READ_EXTERNAL_STORAGE, in the manifest,
+     * is what it browses with). All three come back through the one onActivityResult below.
+     */
     private void pick(int what) {
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        if (pickWith(new Intent(Intent.ACTION_OPEN_DOCUMENT), what)) return;
+        if (pickWith(new Intent(Intent.ACTION_GET_CONTENT), what)) return;
+        startActivityForResult(new Intent(this, FileBrowserActivity.class), what);
+    }
+
+    private boolean pickWith(Intent i, int what) {
         i.setType("*/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
+        if (getPackageManager().queryIntentActivities(i, 0).isEmpty()) return false;
         try {
             startActivityForResult(Intent.createChooser(i, getString(R.string.add_app)), what);
+            return true;
         } catch (Exception e) {
-            Toast.makeText(this, R.string.no_picker, Toast.LENGTH_LONG).show();
+            return false;
         }
     }
 
@@ -297,6 +313,30 @@ public class LibraryActivity extends Activity {
                 Library.App a = library.app(pkg);
                 if (a != null && !a.runnable) return getString(R.string.installed_not_runnable, a.label, a.reason);
                 return getString(R.string.installed, a != null ? a.label : pkg);
+            }
+        });
+    }
+
+    /** APKs shared to Megler (ACTION_SEND / SEND_MULTIPLE's EXTRA_STREAM uris): installed in one job. */
+    private void installShared(Intent i, boolean multiple) {
+        final ArrayList<Uri> uris = new ArrayList<Uri>();
+        if (multiple) {
+            ArrayList<?> raw = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (raw != null) for (Object o : raw) if (o instanceof Uri) uris.add((Uri) o);
+        } else {
+            Object stream = i.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (stream instanceof Uri) uris.add((Uri) stream);
+        }
+        if (uris.isEmpty()) return;
+        busy(R.string.add_app, new Job() {
+            @Override public String run() throws Exception {
+                String last = null;
+                for (Uri uri : uris) {
+                    String pkg = library.install(uri, nameOf(uri));
+                    Library.App a = library.app(pkg);
+                    last = a != null ? a.label : pkg;
+                }
+                return getString(R.string.installed, last);
             }
         });
     }

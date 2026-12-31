@@ -10,6 +10,8 @@
     <string name="no_root">The Android root is not in place: apps written in Java and Kotlin need it. Megler unpacks it from its own APK when it starts; this build of Megler carries none (tools/build-android-apk.sh --no-root).</string>
     <string name="no_apps">No apps yet. Choose Add app and pick an APK, or a bundle (.apks, .xapk, .apkm).</string>
     <string name="no_picker">This phone has no app to pick files with.</string>
+    <string name="pick_a_file">Choose an APK to add</string>
+    <string name="no_storage_permission">Storage access denied: allow it to browse here, or open the APK with a file manager instead.</string>
     <string name="wait">Please wait…</string>
     <string name="failed">Failed: %1$s</string>
     <string name="installed">%1$s is installed</string>

@@ -137,8 +137,7 @@ final class Library {
      * throws with why not. Long: not on the UI thread.
      */
     String install(Uri uri, String name) throws IOException {
-        InputStream in = context.getContentResolver().openInputStream(uri);
-        if (in == null) throw new IOException("the file cannot be opened");
+        InputStream in = openUri(uri);
         File incoming = new File(context.getCacheDir(), "incoming");
         try {
             Files.copyTo(in, incoming);
@@ -150,6 +149,21 @@ final class Library {
         } finally {
             incoming.delete();
         }
+    }
+
+    /**
+     * The stream of `uri`: a content:// through the resolver (the SAF picker's tree, a file
+     * manager's provider), and a file:// straight from disk when the resolver refuses it -- a
+     * file manager handing over a path on a phone without SAF (fork).
+     */
+    private InputStream openUri(Uri uri) throws IOException {
+        try {
+            InputStream in = context.getContentResolver().openInputStream(uri);
+            if (in != null) return in;
+        } catch (Exception ignored) {
+        }
+        if ("file".equals(uri.getScheme()) && uri.getPath() != null) return new FileInputStream(new File(uri.getPath()));
+        throw new IOException("the file cannot be opened");
     }
 
     String installFile(File file, String name) throws IOException {
