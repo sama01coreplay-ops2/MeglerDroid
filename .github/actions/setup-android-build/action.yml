@@ -4,6 +4,17 @@
 name: setup-android-build
 description: JDK 17 (sdkmanager) + JDK 8 + Android SDK 29.0.3/30 + NDK r21e; sets MEGLER_* env
 
+inputs:
+  keystore-b64:
+    description: The fork's own signing keystore, base64 (repo secret MEGLER_KEYSTORE_B64)
+    required: false
+  key-pass:
+    description: Keystore password (repo secret MEGLER_KEYPASS)
+    required: false
+  key-alias:
+    description: Signing alias (repo secret MEGLER_KEYALIAS)
+    required: false
+
 runs:
   using: composite
   steps:
@@ -72,4 +83,29 @@ runs:
           echo "MEGLER_ANDROID_SDK=$ANDROID_SDK"
           echo "MEGLER_JDK=$JAVA_HOME_8_X64"
           echo "APPX_PATH=$RUNNER_TEMP/Megler_0.1.0.1055_ARM.appx"
+        } >> "$GITHUB_ENV"
+        # Which build this is, for the artifact names: the tweaked line (tweaked/mods-v1
+        # branches) against everything else (vanilla: megler/vanilla branches).
+        case "${GITHUB_REF_NAME:-}" in
+          tweaked|mods-v1) echo "ARTIFACT_SUFFIX=tweaked" >> "$GITHUB_ENV" ;;
+          *) echo "ARTIFACT_SUFFIX=vanilla" >> "$GITHUB_ENV" ;;
+        esac
+
+    # The fork's own signing key (one for vanilla and tweaked alike, so either updates over
+    # the other): tools/build-android-apk.sh signs with MEGLER_ANDROID_KEYSTORE when set,
+    # and only mints an ephemeral debug key when it is not.
+    - name: Signing key (the fork's own, from secrets)
+      if: inputs.keystore-b64 != ''
+      shell: bash
+      env:
+        KS_B64: ${{ inputs.keystore-b64 }}
+        KS_PASS: ${{ inputs.key-pass }}
+        KS_ALIAS: ${{ inputs.key-alias }}
+      run: |
+        set -euo pipefail
+        printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/megler-signing.p12"
+        {
+          echo "MEGLER_ANDROID_KEYSTORE=$RUNNER_TEMP/megler-signing.p12"
+          echo "MEGLER_ANDROID_KEYPASS=$KS_PASS"
+          echo "MEGLER_ANDROID_KEYALIAS=$KS_ALIAS"
         } >> "$GITHUB_ENV"

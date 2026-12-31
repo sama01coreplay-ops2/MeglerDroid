@@ -12,7 +12,7 @@ name: build-apk
 
 on:
   push:
-    branches: [mods-v1, megler]
+    branches: [mods-v1, megler, vanilla, tweaked]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-android-build
+        with:
+          keystore-b64: ${{ secrets.MEGLER_KEYSTORE_B64 }}
+          key-pass: ${{ secrets.MEGLER_KEYPASS }}
+          key-alias: ${{ secrets.MEGLER_KEYALIAS }}
 
       - name: Build smoke APK (no root, no Google)
         run: |
@@ -39,10 +43,11 @@ jobs:
           ls -lh "$APK"
           unzip -l "$APK" | grep -E "classes\.dex|lib/armeabi-v7a/libmegler\.so"
           "$ANDROID_SDK/build-tools/29.0.3/aapt" dump badging "$APK" | sed -n '1,12p'
+          java -jar "$ANDROID_SDK/build-tools/29.0.3/lib/apksigner.jar" verify --print-certs "$APK" | grep -i "SHA-256 digest" | sed 's/^/cert /'
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MeglerDroid-armeabi-v7a-no-root
+          name: MeglerDroid-${{ env.ARTIFACT_SUFFIX }}-armeabi-v7a-no-root
           path: build/android/MeglerDroid-armeabi-v7a.apk
           if-no-files-found: error
 
@@ -52,6 +57,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-android-build
+        with:
+          keystore-b64: ${{ secrets.MEGLER_KEYSTORE_B64 }}
+          key-pass: ${{ secrets.MEGLER_KEYPASS }}
+          key-alias: ${{ secrets.MEGLER_KEYALIAS }}
 
       - name: Cache upstream ARM .appx (root donor, v0.1.0.1055)
         id: appx-cache
@@ -115,9 +124,10 @@ jobs:
           ls -lh "$APK"
           unzip -l "$APK" | grep -E "classes\.dex|lib/armeabi-v7a/libmegler\.so|assets/root/framework/megler-framework.dex|assets/root/megler-root.txt"
           "$ANDROID_SDK/build-tools/29.0.3/aapt" dump badging "$APK" | sed -n '1,12p'
+          java -jar "$ANDROID_SDK/build-tools/29.0.3/lib/apksigner.jar" verify --print-certs "$APK" | grep -i "SHA-256 digest" | sed 's/^/cert /'
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MeglerDroid-armeabi-v7a-root
+          name: MeglerDroid-${{ env.ARTIFACT_SUFFIX }}-armeabi-v7a-root
           path: build/android/MeglerDroid-armeabi-v7a.apk
           if-no-files-found: error
