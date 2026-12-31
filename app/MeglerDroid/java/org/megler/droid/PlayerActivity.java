@@ -120,6 +120,7 @@ public class PlayerActivity extends Activity implements Native.Host, SurfaceHold
             @Override public void onGlobalLayout() { keyboardMeasure(); }
         });
         Native.host = this;
+        VirtualSu.startIfEnabled(library);
         if (Native.running() && getIntent().getStringExtra(EXTRA_ACTIVITY) != null) Native.startActivity(getIntent().getStringExtra(EXTRA_ACTIVITY));
     }
 

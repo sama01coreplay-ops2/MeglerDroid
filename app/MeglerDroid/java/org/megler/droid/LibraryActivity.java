@@ -428,6 +428,21 @@ public class LibraryActivity extends Activity {
         wifi.setEnabled(adb.isChecked());
         box.addView(wifi);
 
+        final Switch su = new Switch(this);
+        su.setText(R.string.su_virtual);
+        su.setChecked(prefs.getBoolean("su_enabled", false));
+        box.addView(su);
+        su.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                prefs.edit().putBoolean("su_enabled", on).apply();
+            }
+        });
+
+        TextView suHint = new TextView(this);
+        suHint.setText(R.string.su_hint);
+        suHint.setTextSize(12);
+        box.addView(suHint);
+
         TextView hint = new TextView(this);
         hint.setText(R.string.adb_hint);
         hint.setTextSize(12);

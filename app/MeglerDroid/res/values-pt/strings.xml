@@ -21,6 +21,8 @@
     <string name="adb_key_ask">%1$s quer depurar via ADB.\n\nImpressão digital: %2$s</string>
     <string name="adb_allow_once">Permitir uma vez</string>
     <string name="adb_allow_always">Permitir sempre</string>
+    <string name="su_virtual">Root virtual (su)</string>
+    <string name="su_hint">O su funciona enquanto um app roda no Megler, com isto ligado.</string>
     <string name="wait">Aguarde…</string>
     <string name="failed">Falhou: %1$s</string>
     <string name="installed">%1$s instalado</string>

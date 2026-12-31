@@ -111,6 +111,27 @@ jobs:
           ls build/android9/root/framework | head -n 20
           du -sh build/android9/root
 
+      # Tweaked only: the virtual-root client (tools/su-client.c) rides in the root at
+      # bin/su and xbin/su, where root checkers look for it. Vanilla never sees these steps.
+      - name: Build the su client (tweaked only)
+        if: github.ref_name == 'tweaked' || github.ref_name == 'mods-v1'
+        run: |
+          set -euo pipefail
+          "$MEGLER_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" \
+            --target=armv7a-linux-androideabi19 -O2 -Wall \
+            -o "$RUNNER_TEMP/su" tools/su-client.c
+          ls -lh "$RUNNER_TEMP/su"
+
+      - name: Put su in the root (tweaked only)
+        if: github.ref_name == 'tweaked' || github.ref_name == 'mods-v1'
+        run: |
+          set -euo pipefail
+          mkdir -p build/android9/root/bin build/android9/root/xbin
+          cp "$RUNNER_TEMP/su" build/android9/root/bin/su
+          cp "$RUNNER_TEMP/su" build/android9/root/xbin/su
+          chmod 755 build/android9/root/bin/su build/android9/root/xbin/su
+          ls -l build/android9/root/bin/su build/android9/root/xbin/su
+
       - name: Build APK with root (no WebView, no Google)
         run: |
           set -euo pipefail

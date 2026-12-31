@@ -21,6 +21,8 @@
     <string name="adb_key_ask">%1$s wants to debug over ADB.\n\nFingerprint: %2$s</string>
     <string name="adb_allow_once">Allow once</string>
     <string name="adb_allow_always">Always allow</string>
+    <string name="su_virtual">Virtual root (su)</string>
+    <string name="su_hint">su works while an app runs in Megler, with this on.</string>
     <string name="wait">Please wait…</string>
     <string name="failed">Failed: %1$s</string>
     <string name="installed">%1$s is installed</string>
