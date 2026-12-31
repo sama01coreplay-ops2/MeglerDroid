@@ -17,7 +17,7 @@
     <string name="adb_wifi">ADB over Wi-Fi (every interface; off = this phone only)</string>
     <string name="adb_hint">The debug server starts while an app runs in Megler. Off keeps port 5555 closed.</string>
     <string name="adb_revoke_keys">Revoke ADB authorizations</string>
-    <string name="adb_keys_revoked">Forgotten: every computer's key will have to ask again.</string>
+    <string name="adb_keys_revoked">Forgotten: every computer\'s key will have to ask again.</string>
     <string name="adb_key_ask">%1$s wants to debug over ADB.\n\nFingerprint: %2$s</string>
     <string name="adb_allow_once">Allow once</string>
     <string name="adb_allow_always">Always allow</string>
