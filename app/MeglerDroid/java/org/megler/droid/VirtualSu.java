@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
-import android.os.Process;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -96,7 +95,7 @@ final class VirtualSu {
         try {
             Object credentials = socket.getClass().getMethod("getPeerCredentials").invoke(socket);
             Object uid = credentials.getClass().getMethod("getUid").invoke(credentials);
-            return uid instanceof Number && ((Number) uid).intValue() == Process.myUid();
+            return uid instanceof Number && ((Number) uid).intValue() == android.os.Process.myUid();
         } catch (Throwable t) {
             return true;
         }
