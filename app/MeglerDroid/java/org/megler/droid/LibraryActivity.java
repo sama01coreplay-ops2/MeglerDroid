@@ -29,6 +29,8 @@ import android.widget.CompoundButton;
 import android.widget.Switch;
 import android.widget.Toast;
 
+import java.io.File;
+
 import java.util.ArrayList;
 import java.util.List;
 
