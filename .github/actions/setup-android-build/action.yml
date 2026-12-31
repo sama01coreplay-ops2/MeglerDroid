@@ -1,0 +1,75 @@
+# Shared setup for the MeglerDroid jobs: the upstream's pinned 2020 toolchain (NDK r21e,
+# JDK 8, SDK build-tools 29.0.3 + platform android-30) plus the optional sqlite/webp sources.
+# Exports MEGLER_NDK / MEGLER_LLVM / MEGLER_ANDROID_SDK / MEGLER_JDK for later steps.
+name: setup-android-build
+description: JDK 17 (sdkmanager) + JDK 8 + Android SDK 29.0.3/30 + NDK r21e; sets MEGLER_* env
+
+runs:
+  using: composite
+  steps:
+    # sdkmanager (recent cmdline-tools) needs a modern JDK; the build itself needs JDK 8
+    # (javac -source 1.7 with the API 19 bootclasspath, tools/build-android-apk.sh).
+    - name: JDK 17 (for sdkmanager)
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Android SDK (build-tools 29.0.3, platform android-30)
+      shell: bash
+      run: |
+        set -euo pipefail
+        SDK="$RUNNER_TEMP/android-sdk"
+        mkdir -p "$SDK/cmdline-tools"
+        curl -sSL -o "$RUNNER_TEMP/cmdline-tools.zip" \
+          https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
+        unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdline-tools-extract"
+        mv "$RUNNER_TEMP/cmdline-tools-extract/cmdline-tools" "$SDK/cmdline-tools/latest"
+        # (pipefail + yes: sdkmanager stops reading and yes dies of SIGPIPE, which pipefail
+        #  would turn into this step's failure -- a failed license step surfaces in the install.)
+        { yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null; } || true
+        "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
+          "build-tools;29.0.3" "platforms;android-30"
+        echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
+
+    - name: JDK 8 (the build's javac)
+      id: java8
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '8'
+
+    - name: Cache NDK r21e
+      id: ndk-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/android-ndk-r21e
+        key: android-ndk-r21e-linux-x86_64-v1
+
+    - name: Download NDK r21e
+      if: steps.ndk-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -sSL -o "$RUNNER_TEMP/ndk.zip" \
+          https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
+        unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+
+    # Optional at build time (tools/build-android.sh compiles sqlite/webp in only when the
+    # fetched sources are there); never block the build on a dead mirror.
+    - name: Fetch sqlite3 / libwebp sources (optional)
+      shell: bash
+      run: |
+        bash tools/sqlite-fetch.sh || echo "::warning::sqlite fetch failed, building without MG_HAVE_SQLITE"
+        bash tools/webp-fetch.sh || echo "::warning::webp fetch failed, building without webp"
+
+    - name: Export MEGLER_* for the build
+      shell: bash
+      run: |
+        {
+          echo "MEGLER_NDK=$RUNNER_TEMP/android-ndk-r21e"
+          echo "MEGLER_LLVM=$RUNNER_TEMP/android-ndk-r21e/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "MEGLER_ANDROID_SDK=$ANDROID_SDK"
+          echo "MEGLER_JDK=$JAVA_HOME_8_X64"
+          echo "APPX_PATH=$RUNNER_TEMP/Megler_0.1.0.1055_ARM.appx"
+        } >> "$GITHUB_ENV"
