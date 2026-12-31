@@ -23,9 +23,26 @@ Em um dispositivo Android 5.1.1 com arquitetura **arm32** (ARMv7‑A, `armeabi-v
 - O native library `libmegler.so` arm64‑v8a não pode ser carregado; o app apresenta erro "Unfortunately, MeglerDroid has stopped" ou não inicia.
 - A única forma de o app rodar em um dispositivo arm32 é mediante um APK multi‑ABI que inclua **armeabi-v7a** (a ABI nativa do dispositivo) **e** opcionalmente arm64‑v8a (para dispositivos arm64). Nesse caso, o Android escolhe a ABI compatível.
 
+## Experimento com qemu-arm e rootfs arm32
+
+Para simular um host arm32 real, utilizamos `qemu-arm` com o flag `-L` apontando para a raíz do sysroot arm32 (`/usr/arm-linux-gnueabi`):
+
+```
+qemu-arm -L /usr/arm-linux-gnueabi ./hello64-arm64
+```
+
+Resultado:
+
+```
+qemu-arm: /tmp/opencode/arm64test/hello64-arm64: Invalid ELF image for this architecture
+EXIT=255
+```
+
+Isso confirma que, em um host arm32 genuíno (ou emulando-o com qemu-arm + rootfs arm), um binário aarch64 **não é executável** — o sistema operacional/receptáculo rejeita por mismatch de ELF machine type (`EM_AARCH64` vs `EM_ARM`).
+
 ## Conclusão
 
-A tentativa de rodar código arm64 em um host arm32 falha na prática: o Android rejeita a instalação/ABI mismatch. A versão **beta** deste fork serve como documento dessa limitação e como ponto de partida para futuras tentativas (por exemplo, via tradução dinâmica ou emulação de nível superior), mas a arquitetura host‑convidada permanece como barreira fundamental.
+A tentativa de rodar código arm64 em um host arm32 falha na prática: o Android rejeita a instalação/ABI mismatch, e em um ambiente Linux simulado com `qemu-arm -L` o `execve` do binário aarch64 falha com "Invalid ELF image for this architecture". A versão **beta** deste fork serve como documento dessa limitação e como ponto de partida para futuras tentativas (por exemplo, via tradução dinâmica ou emulação de nível superior), mas a arquitetura host‑convidada permanece como barreira fundamental.
 
 ## Próximos passos
 
