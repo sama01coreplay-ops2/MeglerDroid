@@ -664,6 +664,36 @@ public class PlayerActivity extends Activity implements Native.Host, SurfaceHold
         return answer[0];
     }
 
+    /** A computer asking to debug over adb (tweaked): the core keeps an "always" answer itself. */
+    @Override
+    public int adbKey(final String fingerprint, final String comment) {
+        final int[] answer = { 0 };
+        final CountDownLatch done = new CountDownLatch(1);
+        ui.post(new Runnable() {
+            @Override public void run() {
+                new AlertDialog.Builder(PlayerActivity.this).setTitle(app.label)
+                    .setMessage(getString(R.string.adb_key_ask, comment, fingerprint))
+                    .setPositiveButton(R.string.adb_allow_always, new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { answer[0] = 2; }
+                    })
+                    .setNeutralButton(R.string.adb_allow_once, new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { answer[0] = 1; }
+                    })
+                    .setNegativeButton(R.string.deny, null)
+                    .setOnDismissListener(new DialogInterface.OnDismissListener() {
+                        @Override public void onDismiss(DialogInterface d) { done.countDown(); }
+                    })
+                    .show();
+            }
+        });
+        try {
+            done.await();
+        } catch (InterruptedException e) {
+            return 0;
+        }
+        return answer[0];
+    }
+
     @Override
     public void exited(final int status, final String reason) {
         ui.post(new Runnable() {

@@ -12,6 +12,15 @@
     <string name="no_picker">Este telefone não tem app para escolher arquivos.</string>
     <string name="pick_a_file">Escolher um APK para adicionar</string>
     <string name="no_storage_permission">Acesso ao armazenamento negado: permita para navegar aqui, ou abra o APK com um gerenciador de arquivos.</string>
+    <string name="virtual_settings">Virtual (ADB, root, Shizuku)</string>
+    <string name="adb_virtual">Depuração ADB virtual</string>
+    <string name="adb_wifi">ADB via Wi-Fi (todas as interfaces; desligado = só este telefone)</string>
+    <string name="adb_hint">O servidor de depuração sobe enquanto um app roda no Megler. Desligado mantém a porta 5555 fechada.</string>
+    <string name="adb_revoke_keys">Revogar autorizações ADB</string>
+    <string name="adb_keys_revoked">Esquecidas: cada computador terá de pedir de novo.</string>
+    <string name="adb_key_ask">%1$s quer depurar via ADB.\n\nImpressão digital: %2$s</string>
+    <string name="adb_allow_once">Permitir uma vez</string>
+    <string name="adb_allow_always">Permitir sempre</string>
     <string name="wait">Aguarde…</string>
     <string name="failed">Falhou: %1$s</string>
     <string name="installed">%1$s instalado</string>

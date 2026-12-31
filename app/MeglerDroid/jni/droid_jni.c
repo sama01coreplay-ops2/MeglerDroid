@@ -17,7 +17,7 @@ int g_droid_api;
 static jclass g_native;
 static jmethodID m_on_media_state, m_on_media_metadata;
 static jmethodID m_on_keyboard, m_on_orientation, m_on_keep_awake, m_on_bars, m_on_open_url, m_on_share_text, m_on_launch_app,
-    m_on_install_apk, m_on_permission, m_on_exit;
+    m_on_install_apk, m_on_permission, m_on_exit, m_on_adb_key;
 
 /* --------------------------------------------------------------- threads */
 
@@ -221,6 +221,24 @@ static bool MEGLER_CB install_apk(void *user, const char *host_path, const char 
     return r;
 }
 
+/* A computer asking to debug over adb with a key not allowed yet (tweaked): the player's dialog
+ * answers 2 (always, the core keeps the key), 1 (this once) or 0 (refused). */
+static int MEGLER_CB adb_key(void *user, const char *fingerprint, const char *comment)
+{
+    JNIEnv *env = droid_env();
+    jstring f, c;
+    jint r;
+    (void)user;
+    if (!env || !m_on_adb_key) return 0;
+    f = jstr(env, fingerprint);
+    c = jstr(env, comment);
+    r = (*env)->CallStaticIntMethod(env, g_native, m_on_adb_key, f, c);
+    if (droid_check(env, "onAdbKey")) r = 0;
+    if (f) (*env)->DeleteLocalRef(env, f);
+    if (c) (*env)->DeleteLocalRef(env, c);
+    return r;
+}
+
 static int MEGLER_CB permission(void *user, const char *group, bool ask)
 {
     JNIEnv *env = droid_env();
@@ -391,6 +409,7 @@ static jboolean JNICALL n_run(JNIEnv *env, jclass c, jstring apk, jstring splits
     cfg.system.launch_app = launch_app;
     cfg.system.install_apk = install_apk;
     cfg.system.permission = permission;
+    cfg.system.adb_key = adb_key;
     /* The device's own fonts after Android's: "path|index|langs" each (Native.java picks them out of /system/fonts). */
     if (fonts) {
         int n = (*env)->GetArrayLength(env, fonts);
@@ -650,6 +669,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved)
     m_on_launch_app = callback(env, "onLaunchApp", "(Ljava/lang/String;Ljava/lang/String;)Z");
     m_on_install_apk = callback(env, "onInstallApk", "(Ljava/lang/String;Ljava/lang/String;)Z");
     m_on_permission = callback(env, "onPermission", "(Ljava/lang/String;Z)I");
+    m_on_adb_key = callback(env, "onAdbKey", "(Ljava/lang/String;Ljava/lang/String;)I");
     m_on_exit = callback(env, "onExit", "(ILjava/lang/String;)V");
     m_on_media_state = callback(env, "onMediaState", "(IJ)V");
     m_on_media_metadata = callback(env, "onMediaMetadata", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[III)V");

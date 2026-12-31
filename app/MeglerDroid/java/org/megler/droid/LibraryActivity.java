@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -24,6 +25,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.CompoundButton;
+import android.widget.Switch;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -36,7 +39,7 @@ import java.util.List;
  */
 public class LibraryActivity extends Activity {
     private static final int PICK_APK = 1;
-    private static final int MENU_ADD = 1, MENU_PROFILE = 3, MENU_SELFTEST = 4, MENU_ABOUT = 5;
+    private static final int MENU_ADD = 1, MENU_PROFILE = 3, MENU_SELFTEST = 4, MENU_ABOUT = 5, MENU_VIRTUAL = 6;
 
     /*
      * What Megler's APK brings put in place -- the root unpacked, Google's apps and Android's Settings installed -- one job a
@@ -232,6 +235,7 @@ public class LibraryActivity extends Activity {
         menu.add(0, MENU_PROFILE, 0, R.string.global_profile);
         menu.add(0, MENU_SELFTEST, 0, R.string.selftest);
         menu.add(0, MENU_ABOUT, 0, R.string.about);
+        menu.add(0, MENU_VIRTUAL, 0, R.string.virtual_settings);
         return true;
     }
 
@@ -247,6 +251,7 @@ public class LibraryActivity extends Activity {
                 return true;
             }
             case MENU_ABOUT: about(); return true;
+            case MENU_VIRTUAL: virtualSettings(); return true;
             default: return super.onOptionsItemSelected(item);
         }
     }
@@ -395,6 +400,111 @@ public class LibraryActivity extends Activity {
                 }
             }
         }).show();
+    }
+
+    // ------------------------------------------------------------- virtual (tweaked)
+
+    /**
+     * The tweaked extras (fork), all off by default: virtual ADB today (the core's own adbd,
+     * switched by defaults.ini in the launcher folder, which every app process's daemon polls);
+     * a virtual root shell and Shizuku join this dialog as they land.
+     */
+    private void virtualSettings() {
+        final SharedPreferences prefs = getSharedPreferences("virtual", MODE_PRIVATE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+
+        final Switch adb = new Switch(this);
+        adb.setText(R.string.adb_virtual);
+        adb.setChecked(prefs.getInt("adb_mode", 0) != 0);
+        box.addView(adb);
+
+        final Switch wifi = new Switch(this);
+        wifi.setText(R.string.adb_wifi);
+        wifi.setChecked(prefs.getInt("adb_mode", 0) == 2);
+        wifi.setEnabled(adb.isChecked());
+        box.addView(wifi);
+
+        TextView hint = new TextView(this);
+        hint.setText(R.string.adb_hint);
+        hint.setTextSize(12);
+        box.addView(hint);
+
+        final Button revoke = new Button(this);
+        revoke.setText(R.string.adb_revoke_keys);
+        revoke.setEnabled(adb.isChecked());
+        box.addView(revoke);
+
+        adb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                wifi.setEnabled(on);
+                revoke.setEnabled(on);
+                applyAdb(prefs, on ? (wifi.isChecked() ? 2 : 1) : 0);
+            }
+        });
+        wifi.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                if (adb.isChecked()) applyAdb(prefs, on ? 2 : 1);
+            }
+        });
+        revoke.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { revokeAdbKeys(prefs); }
+        });
+
+        new AlertDialog.Builder(this).setTitle(R.string.virtual_settings).setView(box)
+            .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    /** adb_mode: 0 off, 1 this phone alone (adb's USB), 2 every interface (Wi-Fi). */
+    private void applyAdb(final SharedPreferences prefs, final int mode) {
+        int prev = prefs.getInt("adb_mode", 0);
+        prefs.edit().putInt("adb_mode", mode).apply();
+        if (prev != 0 && prev != mode) {
+            // Cycle through off so a listener bound on the other mode rebinds (it polls the file).
+            writeAdbIni(0);
+            new android.os.Handler().postDelayed(new Runnable() {
+                @Override public void run() { writeAdbIni(mode); }
+            }, 800);
+        } else {
+            writeAdbIni(mode);
+        }
+    }
+
+    private void revokeAdbKeys(final SharedPreferences prefs) {
+        File keys = new File(library.storageDir(), "adb/adb_keys");
+        if (keys.isFile()) keys.delete();
+        Toast.makeText(this, R.string.adb_keys_revoked, Toast.LENGTH_LONG).show();
+        final int mode = prefs.getInt("adb_mode", 0);
+        if (mode != 0) {
+            // End the authorized connections too: off, then back on in the same mode.
+            writeAdbIni(0);
+            new android.os.Handler().postDelayed(new Runnable() {
+                @Override public void run() { writeAdbIni(mode); }
+            }, 800);
+        }
+    }
+
+    /** defaults.ini (the launcher folder): every other line in it is not Megler shell's to lose. */
+    private void writeAdbIni(int mode) {
+        File ini = new File(library.launcherDir(), "defaults.ini");
+        StringBuilder b = new StringBuilder();
+        if (ini.isFile()) {
+            for (String line : Files.readText(ini).split("\n")) {
+                if (!line.startsWith("adb_enabled=") && !line.startsWith("adb_loopback=")) b.append(line).append("\n");
+            }
+        }
+        b.append("adb_enabled=").append(mode != 0 ? "1" : "0").append("\n");
+        if (mode == 1) b.append("adb_loopback=1\n");
+        File tmp = new File(ini.getParentFile(), "defaults.ini.tmp");
+        try {
+            Files.writeText(tmp, b.toString());
+            if (!tmp.renameTo(ini)) {
+                ini.delete();
+                tmp.renameTo(ini);
+            }
+        } catch (java.io.IOException ignored) {
+        }
     }
 
     private void confirm(String question, final Runnable then) {

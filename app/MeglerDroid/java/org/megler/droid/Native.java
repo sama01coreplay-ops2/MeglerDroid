@@ -29,6 +29,7 @@ final class Native {
         boolean launchApp(String pkg, String activity);
         boolean installApk(String path, String name);
         int permission(String group, boolean ask);
+        int adbKey(String fingerprint, String comment);
         void exited(int status, String reason);
     }
 
@@ -135,6 +136,12 @@ final class Native {
     static int onPermission(String group, boolean ask) {
         Host h = host;
         return h != null ? h.permission(group, ask) : 1;
+    }
+
+    /** A computer's adb key not allowed yet (tweaked): 2 always, 1 this once, 0 refused. */
+    static int onAdbKey(String fingerprint, String comment) {
+        Host h = host;
+        return h != null ? h.adbKey(fingerprint, comment) : 0;
     }
 
     /** The app's media session: what keeps it playing out of sight (MediaKeeper), whatever activity shows it. */

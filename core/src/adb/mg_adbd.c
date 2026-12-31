@@ -769,6 +769,10 @@ static bool debugging_on(void)
     if (text) {
         const char *p = strstr((const char *)text, "adb_enabled=");
         on = p && (p == (const char *)text || p[-1] == '\n') && p[12] == '1';
+        /* (Fork/tweaked: adb_loopback=1 in the same file keeps the listener on 127.0.0.1 alone
+            -- the shell's off/usb/wifi switch. Without the line it binds every interface.) */
+        { const char *lb = strstr((const char *)text, "adb_loopback=");
+          D.opt.loopback_only = lb && (lb == (const char *)text || lb[-1] == '\n') && lb[13] == '1'; }
         free(text);
     }
     return on;
