@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork GUI theme (library + file browser only; the player keeps its own black theme).
+     Theme.DeviceDefault is the dark parent that exists on API 19; no Material/AppCompat:
+     the shell builds without Gradle on the API 19 bootclasspath. -->
+<resources>
+    <style name="MeglerTheme" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@color/megler_bg</item>
+        <item name="android:textColorPrimary">@color/megler_text</item>
+        <item name="android:textColorSecondary">@color/megler_text_dim</item>
+        <item name="android:textColor">@color/megler_text</item>
+    </style>
+</resources>

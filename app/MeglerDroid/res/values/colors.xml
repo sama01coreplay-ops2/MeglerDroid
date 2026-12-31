@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork GUI palette: one dark theme for the shell's own screens (library grid, file browser).
+     Plain colors only: nothing here needs an API past 19. -->
+<resources>
+    <color name="megler_bg">#0F141B</color>
+    <color name="megler_tile">#1B2531</color>
+    <color name="megler_tile_pressed">#27384C</color>
+    <color name="megler_accent">#2EA8FF</color>
+    <color name="megler_on_accent">#EAF6FF</color>
+    <color name="megler_text">#E6EDF3</color>
+    <color name="megler_text_dim">#93A5B5</color>
+</resources>

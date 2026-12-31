@@ -18,6 +18,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -63,9 +65,17 @@ public class LibraryActivity extends Activity {
         empty = new TextView(this);
         empty.setPadding(dp(16), dp(16), dp(16), dp(16));
         root.addView(empty);
-        ListView list = new ListView(this);
+        // The home screen (fork): the library as a grid of apps -- tap runs one, long-press is
+        // the actions menu it always was -- over the same list data as before.
+        GridView list = new GridView(this);
         adapter = new Adapter();
         list.setAdapter(adapter);
+        list.setNumColumns(GridView.AUTO_FIT);
+        list.setColumnWidth(dp(98));
+        list.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        list.setHorizontalSpacing(dp(6));
+        list.setVerticalSpacing(dp(6));
+        list.setSelector(new android.graphics.drawable.ColorDrawable(0));
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> p, View v, int pos, long id) { start(apps.get(pos)); }
         });
@@ -76,6 +86,17 @@ public class LibraryActivity extends Activity {
             }
         });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        Button add = new Button(this);
+        add.setText("+ " + getString(R.string.add_app));
+        add.setTextColor(getResources().getColor(R.color.megler_on_accent));
+        add.setBackgroundResource(R.drawable.button_accent);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { pick(PICK_APK); }
+        });
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addParams.setMargins(dp(16), dp(8), dp(16), dp(16));
+        root.addView(add, addParams);
         setContentView(root);
         // An APK or a bundle handed to Megler by another app (a file manager's "open with", or shared to it).
         Intent i = getIntent();
@@ -415,36 +436,40 @@ public class LibraryActivity extends Activity {
 
         @Override
         public View getView(int pos, View convert, ViewGroup parent) {
-            LinearLayout row = (LinearLayout) convert;
-            if (row == null) {
-                row = new LinearLayout(LibraryActivity.this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12), dp(8), dp(12), dp(8));
+            // One grid cell (fork): the app's icon over its name; an app that may not run is
+            // dimmed instead of carrying a second line of text.
+            LinearLayout cell = (LinearLayout) convert;
+            if (cell == null) {
+                cell = new LinearLayout(LibraryActivity.this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER_HORIZONTAL);
+                cell.setPadding(dp(8), dp(12), dp(8), dp(10));
+                cell.setBackgroundResource(R.drawable.tile_selector);
                 ImageView icon = new ImageView(LibraryActivity.this);
-                row.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
-                LinearLayout texts = new LinearLayout(LibraryActivity.this);
-                texts.setOrientation(LinearLayout.VERTICAL);
-                texts.setPadding(dp(12), 0, 0, 0);
+                icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(56), dp(56));
+                ip.gravity = Gravity.CENTER_HORIZONTAL;
+                cell.addView(icon, ip);
                 TextView title = new TextView(LibraryActivity.this);
-                title.setTextSize(17);
-                TextView sub = new TextView(LibraryActivity.this);
-                sub.setTextSize(12);
-                texts.addView(title);
-                texts.addView(sub);
-                row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                title.setTextSize(12);
+                title.setTextColor(getResources().getColor(R.color.megler_text));
+                title.setSingleLine(true);
+                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                title.setGravity(Gravity.CENTER_HORIZONTAL);
+                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tp.gravity = Gravity.CENTER_HORIZONTAL;
+                tp.topMargin = dp(6);
+                cell.addView(title, tp);
             }
             Library.App a = apps.get(pos);
-            ImageView icon = (ImageView) row.getChildAt(0);
+            ImageView icon = (ImageView) cell.getChildAt(0);
             Bitmap b = library.icon(a);
             if (b != null) icon.setImageBitmap(b);
             else icon.setImageResource(R.drawable.ic_launcher);
-            LinearLayout texts = (LinearLayout) row.getChildAt(1);
-            ((TextView) texts.getChildAt(0)).setText(a.label);
-            String sub = getString(R.string.app_line, a.versionName, a.minSdk, a.targetSdk, Build.VERSION.SDK_INT);
-            if (!a.runnable) sub += " · " + getString(R.string.not_runnable_short);
-            ((TextView) texts.getChildAt(1)).setText(sub);
-            return row;
+            icon.setAlpha(a.runnable ? 1.0f : 0.45f);
+            ((TextView) cell.getChildAt(1)).setText(a.label);
+            return cell;
         }
     }
 }
