@@ -46,6 +46,16 @@
 #   MEGLER_LLVM          LLVM's bin, for llvm-strip (C:\Program Files\LLVM\bin)
 set -euo pipefail
 
+# (Linux/CI port (fork): the host tools' suffix follows the host OS instead of assuming
+#  MSYS2/Windows, cygpath is the identity where it does not exist, and python3 is used where
+#  plain python is absent. On Windows this changes nothing.)
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) EXE=.exe ;;
+  *) EXE="" ;;
+esac
+command -v cygpath >/dev/null 2>&1 || cygpath() { echo "${@: -1}"; }
+PY="$(command -v python3 || command -v python || echo python)"
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ABIS=()
 RELEASE=0
@@ -120,7 +130,7 @@ BT="$SDK/build-tools/${MEGLER_ANDROID_BUILD_TOOLS:-29.0.3}"
 JAR="$SDK/platforms/${MEGLER_ANDROID_PLATFORM:-android-30}/android.jar"
 JDK="${MEGLER_JDK:-/c/Program Files/Java/jdk1.8.0_202}"
 LLVM="${MEGLER_LLVM:-/c/Program Files/LLVM/bin}"
-for f in "$BT/aapt2.exe" "$BT/zipalign.exe" "$BT/lib/d8.jar" "$BT/lib/apksigner.jar" "$JAR" "$JDK/bin/javac.exe"; do
+for f in "$BT/aapt2$EXE" "$BT/zipalign$EXE" "$BT/lib/d8.jar" "$BT/lib/apksigner.jar" "$JAR" "$JDK/bin/javac$EXE"; do
   [ -f "$f" ] || { echo "missing: $f (set MEGLER_ANDROID_SDK / MEGLER_JDK)" >&2; exit 1; }
 done
 m() { cygpath -m "$1"; }
@@ -135,8 +145,8 @@ VERSION_CODE="$(cat "$ROOT/app/Megler/build-number.txt" 2>/dev/null | tr -dc 0-9
 [ -n "$VERSION_CODE" ] || VERSION_CODE=1
 
 # Resources, and R.java for the Java: once, for every ABI's APK.
-"$BT/aapt2.exe" compile --dir "$(m "$APP/res")" -o "$(m "$OUT/res/res.zip")"
-"$BT/aapt2.exe" link -I "$(m "$JAR")" --manifest "$(m "$APP/AndroidManifest.xml")" -o "$(m "$OUT/resources.apk")" \
+"$BT/aapt2$EXE" compile --dir "$(m "$APP/res")" -o "$(m "$OUT/res/res.zip")"
+"$BT/aapt2$EXE" link -I "$(m "$JAR")" --manifest "$(m "$APP/AndroidManifest.xml")" -o "$(m "$OUT/resources.apk")" \
   --java "$(m "$OUT/gen")" --min-sdk-version 19 --target-sdk-version 23 --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --replace-version \
   $([ "$DEBUGGABLE" = 1 ] && echo --debug-mode) --auto-add-overlay "$(m "$OUT/res/res.zip")"
 
@@ -144,18 +154,18 @@ VERSION_CODE="$(cat "$ROOT/app/Megler/build-number.txt" 2>/dev/null | tr -dc 0-9
 mapfile -t JAVA < <(find "$APP/java" "$OUT/gen" -name '*.java')
 JW=()
 for j in "${JAVA[@]}"; do JW+=("$(m "$j")"); done
-"$JDK/bin/javac.exe" -encoding UTF-8 -source 1.7 -target 1.7 -bootclasspath "$(m "$JAR")" -Xlint:-options -d "$(m "$OUT/classes")" "${JW[@]}"
+"$JDK/bin/javac$EXE" -encoding UTF-8 -source 1.7 -target 1.7 -bootclasspath "$(m "$JAR")" -Xlint:-options -d "$(m "$OUT/classes")" "${JW[@]}"
 mapfile -t CLASSES < <(find "$OUT/classes" -name '*.class')
 CW=()
 for c in "${CLASSES[@]}"; do CW+=("$(m "$c")"); done
-"$JDK/bin/java.exe" -cp "$(m "$BT/lib/d8.jar")" com.android.tools.r8.D8 --release --min-api 19 --lib "$(m "$JAR")" --output "$(m "$OUT/dex")" "${CW[@]}"
+"$JDK/bin/java$EXE" -cp "$(m "$BT/lib/d8.jar")" com.android.tools.r8.D8 --release --min-api 19 --lib "$(m "$JAR")" --output "$(m "$OUT/dex")" "${CW[@]}"
 
 KS="${MEGLER_ANDROID_KEYSTORE:-$ROOT/build/android/megler-debug.keystore}"
 PASS="${MEGLER_ANDROID_KEYPASS:-android}"
 ALIAS="${MEGLER_ANDROID_KEYALIAS:-megler}"
 if [ ! -f "$KS" ]; then
   [ "$RELEASE" = 0 ] || { echo "a release is signed with a key of its own: set MEGLER_ANDROID_KEYSTORE" >&2; exit 1; }
-  "$JDK/bin/keytool.exe" -genkeypair -keystore "$(m "$KS")" -storepass "$PASS" -keypass "$PASS" -alias "$ALIAS" -keyalg RSA -keysize 2048 \
+  "$JDK/bin/keytool$EXE" -genkeypair -keystore "$(m "$KS")" -storepass "$PASS" -keypass "$PASS" -alias "$ALIAS" -keyalg RSA -keysize 2048 \
     -validity 10000 -dname "CN=Megler debug" > /dev/null
   echo "made a debug key: $KS"
 fi
@@ -170,7 +180,7 @@ for a in "${ABIS[@]}"; do
   echo "== $a"
   W="$OUT/$a"
   mkdir -p "$W/lib/$a" "$W/selftest"
-  "$LLVM/llvm-strip.exe" --strip-debug -o "$(m "$W/lib/$a/libmegler.so")" "$(m "$ROOT/build/android/$a/libmegler.so")"
+  "$LLVM/llvm-strip$EXE" --strip-debug -o "$(m "$W/lib/$a/libmegler.so")" "$(m "$ROOT/build/android/$a/libmegler.so")"
   G="$GUEST_ROOT/$a"
   if [ -f "$G/libt_basic.so" ]; then
     D="$W/selftest/$a"
@@ -197,7 +207,7 @@ for a in "${ABIS[@]}"; do
     mkdir -p "$GG"
     if [ -n "$BITGAPPS" ]; then
       [ -f "$BITGAPPS" ] || { echo "no BiTGApps archive at $BITGAPPS" >&2; exit 1; }
-      python -I "$(m "$ROOT/tools/bitgapps-extract.py")" "$(m "$BITGAPPS")" "$(m "$GG")"
+      "$PY" -I "$(m "$ROOT/tools/bitgapps-extract.py")" "$(m "$BITGAPPS")" "$(m "$GG")"
     fi
     gms="${GMS_APK:-$(first "$GOOGLE_APKS/$a"/com.google.android.gms_*.apk)}"
     store="${PLAY_STORE_APK:-$(first "$GOOGLE_APKS"/universal/com.android.vending_*.apk)}"
@@ -208,7 +218,7 @@ for a in "${ABIS[@]}"; do
     chmod u+w "$GG"/*.apk 2> /dev/null || true
     if ls "$GG"/*.apk > /dev/null 2>&1; then
       # (Each the app its name says, and of this ABI: Megler runs its own processor's code alone.)
-      python -I "$(m "$ROOT/tools/bitgapps-check.py")" "$a" "$(m "$GG")" ||
+      "$PY" -I "$(m "$ROOT/tools/bitgapps-check.py")" "$a" "$(m "$GG")" ||
         { echo "an APK above is not for $a: give that of $a (--gms, --play-store, --microg; MEGLER_GOOGLE_APKS)" >&2; exit 1; }
       [ -f "$GG/GoogleServicesFramework.apk" ] && { mkdir -p "$B/services/gsf"; mv "$GG/GoogleServicesFramework.apk" "$B/services/gsf/"; }
       [ -f "$GG/MicroGGmsCore.apk" ] && { mkdir -p "$B/services/microg"; mv "$GG/MicroGGmsCore.apk" "$B/services/microg/GmsCore.apk"; }
@@ -245,7 +255,7 @@ for a in "${ABIS[@]}"; do
   # (The framework this checkout built, tools/build-framework.sh, in the root's place: a worktree's own changes to it.)
   FW=""
   [ -f "$ROOT/build/framework/megler-framework.dex" ] && FW="$(m "$ROOT/build/framework")"
-  python -I - "$(m "$W/unsigned.apk")" "$(m "$OUT/dex/classes.dex")" "$(m "$W/lib")" "$(m "$W/selftest")" "$RFROM" "$WEBVIEW" "$a" "$(m "$B")" "$FW" <<'PY'
+  "$PY" -I - "$(m "$W/unsigned.apk")" "$(m "$OUT/dex/classes.dex")" "$(m "$W/lib")" "$(m "$W/selftest")" "$RFROM" "$WEBVIEW" "$a" "$(m "$B")" "$FW" <<'PY'
 import hashlib, os, sys, zipfile
 apk, dex, libs, selftest, root, webview, abi, bundled, framework = sys.argv[1:10]
 webview = webview == "1"
@@ -286,12 +296,12 @@ with zipfile.ZipFile(apk, "a", zipfile.ZIP_DEFLATED, allowZip64=False) as z:
         z.writestr("assets/root/megler-root.txt", "abi=%s\nwebview=%d\nfiles=%d\nid=%s\n" % (abi, webview, n, digest.hexdigest()))
         print("  root: %d files, %d MB%s" % (n, size >> 20, "" if webview else " (no WebView)"))
 PY
-  "$BT/zipalign.exe" -p -f 4 "$(m "$W/unsigned.apk")" "$(m "$W/aligned.apk")"
+  "$BT/zipalign$EXE" -p -f 4 "$(m "$W/unsigned.apk")" "$(m "$W/aligned.apk")"
   rm -f "$W/unsigned.apk"
   APK="$ROOT/build/android/MeglerDroid-$a.apk"
-  "$JDK/bin/java.exe" -jar "$(m "$BT/lib/apksigner.jar")" sign --ks "$(m "$KS")" --ks-pass "pass:$PASS" --ks-key-alias "$ALIAS" \
+  "$JDK/bin/java$EXE" -jar "$(m "$BT/lib/apksigner.jar")" sign --ks "$(m "$KS")" --ks-pass "pass:$PASS" --ks-key-alias "$ALIAS" \
     --min-sdk-version 19 --out "$(m "$APK")" "$(m "$W/aligned.apk")"
-  "$JDK/bin/java.exe" -jar "$(m "$BT/lib/apksigner.jar")" verify --min-sdk-version 19 "$(m "$APK")"
+  "$JDK/bin/java$EXE" -jar "$(m "$BT/lib/apksigner.jar")" verify --min-sdk-version 19 "$(m "$APK")"
   rm -f "$W/aligned.apk"
   rm -rf "$B"
   echo "built $APK ($(( $(stat -c %s "$APK") >> 20 )) MB; version $VERSION_NAME ($VERSION_CODE))"

@@ -38,6 +38,15 @@
 #                  static libc
 set -euo pipefail
 
+# (Linux/CI port (fork): the host tools' suffix and the NDK's prebuilt folder follow the host OS
+#  instead of assuming MSYS2/Windows; cygpath is the identity where it does not exist. On Windows
+#  this changes nothing.)
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) EXE=.exe; PREBUILT=windows-x86_64 ;;
+  *) EXE=""; PREBUILT=linux-x86_64 ;;
+esac
+command -v cygpath >/dev/null 2>&1 || cygpath() { echo "${@: -1}"; }
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WHAT="${1:-}"
 shift || true
@@ -79,9 +88,9 @@ ABI="${ABIS[0]}"
 NDK="${MEGLER_NDK:-/c/Users/User/Documents/android-ndk-r21e}"
 LLVM="${MEGLER_LLVM:-/c/Program Files/LLVM/bin}"
 JOBS="${MEGLER_JOBS:-12}"
-SYSROOT="$NDK/toolchains/llvm/prebuilt/windows-x86_64/sysroot"
+SYSROOT="$NDK/toolchains/llvm/prebuilt/$PREBUILT/sysroot"
 [ -d "$SYSROOT/usr/include" ] || { echo "no NDK sysroot at $SYSROOT (set MEGLER_NDK)" >&2; exit 1; }
-[ -x "$LLVM/clang.exe" ] || { echo "no clang in $LLVM (set MEGLER_LLVM)" >&2; exit 1; }
+[ -x "$LLVM/clang$EXE" ] || { echo "no clang in $LLVM (set MEGLER_LLVM)" >&2; exit 1; }
 
 # Each ABI's triple, its folder in the sysroot, compiler-rt's name for it, its own flags, and the oldest Android it runs on.
 case "$ABI" in
@@ -110,7 +119,7 @@ API="${API:-$MIN_API}"
 [ "$API" -ge "$MIN_API" ] || { echo "$ABI has no Android before API $MIN_API" >&2; exit 2; }
 LIBDIR="$SYSROOT/usr/lib/$LIBTRIPLE/$API"
 [ -d "$LIBDIR" ] || { echo "the NDK has no API $API for $ABI ($LIBDIR)" >&2; exit 1; }
-BUILTINS="$(ls "$NDK"/toolchains/llvm/prebuilt/windows-x86_64/lib64/clang/*/lib/linux/libclang_rt.builtins-$RT-android.a 2>/dev/null | head -1)"
+BUILTINS="$(ls "$NDK"/toolchains/llvm/prebuilt/$PREBUILT/lib64/clang/*/lib/linux/libclang_rt.builtins-$RT-android.a 2>/dev/null | head -1)"
 [ -f "$BUILTINS" ] || { echo "no compiler-rt builtins for $RT in $NDK" >&2; exit 1; }
 
 OUT="$ROOT/build/android/$ABI"
@@ -160,7 +169,7 @@ compile() {
   local src="$1" extra="$2" obj="$OBJ/$(echo "$1" | tr '/' '_').o"
   if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ "$newest_header" -nt "$obj" ] \
      || { [ "$src" = core/src/sqlite/mg_sqlite3.c ] && [ -f "$SQLITE/sqlite3.c" ] && [ "$SQLITE/sqlite3.c" -nt "$obj" ]; }; then
-    "$LLVM/clang.exe" "${FLAGS[@]}" $extra -c "$src" -o "$obj" 2> "$obj.log" || { cat "$obj.log" >&2; rm -f "$obj"; echo "FAILED: $src" >&2; return 1; }
+    "$LLVM/clang$EXE" "${FLAGS[@]}" $extra -c "$src" -o "$obj" 2> "$obj.log" || { cat "$obj.log" >&2; rm -f "$obj"; echo "FAILED: $src" >&2; return 1; }
   fi
 }
 for s in "${SRCS[@]}"; do
@@ -183,13 +192,13 @@ if [ "$WHAT" = lib ]; then
   LIB="$OUT/libmegler.so"
   # -z defs: every name must be found in the stubs of API $API. What the shell uses beyond the C library: liblog
   # (logcat), libandroid (ANativeWindow, API 9), libjnigraphics (AndroidBitmap, API 8), OpenSL ES (API 9), libEGL.
-  "$LLVM/ld.lld.exe" -shared -soname libmegler.so -o "$LIB" "$LIBDIR/crtbegin_so.o" "@$(cygpath -m "$OBJ/objects.rsp")" \
+  "$LLVM/ld.lld${EXE}" -shared -soname libmegler.so -o "$LIB" "$LIBDIR/crtbegin_so.o" "@$(cygpath -m "$OBJ/objects.rsp")" \
     "$BUILTINS" -L"$LIBDIR" -lc -lm -ldl -llog -landroid -ljnigraphics -lOpenSLES "$LIBDIR/crtend_so.o" \
     -z defs -z noexecstack -z relro -z now --hash-style=both --pack-dyn-relocs=none -z max-page-size=4096 \
     --exclude-libs=ALL --gc-sections --build-id=sha1
   # What Android $API's linker must find: each imported name in a library of that API (ld.lld checked), and nothing of
   # ELF TLS, which the linker of an Android before 10 refuses.
-  if "$LLVM/llvm-objdump.exe" -p "$LIB" | grep -q '^ *TLS '; then echo "$LIB has a TLS segment, which Android before 10 cannot load" >&2; exit 1; fi
+  if "$LLVM/llvm-objdump$EXE" -p "$LIB" | grep -q '^ *TLS '; then echo "$LIB has a TLS segment, which Android before 10 cannot load" >&2; exit 1; fi
   echo "built $LIB ($(stat -c %s "$LIB") bytes, for Android API $API and later)"
   exit 0
 fi
@@ -198,13 +207,13 @@ fi
 PROG="$OUT/mg_tests"
 if [ -n "${MEGLER_ANDROID_SYSTEM:-}" ]; then
   # A phone's program: position independent, its imports bound by that Android's linker to its own libraries.
-  "$LLVM/clang.exe" --target=$TRIPLE$API "--sysroot=$SYSROOT" "${ARCH_FLAGS[@]}" -pie -nostdlib -fuse-ld=lld -Wl,-z,max-page-size=4096 \
+  "$LLVM/clang$EXE" --target=$TRIPLE$API "--sysroot=$SYSROOT" "${ARCH_FLAGS[@]}" -pie -nostdlib -fuse-ld=lld -Wl,-z,max-page-size=4096 \
     -Wl,--hash-style=both -Wl,--pack-dyn-relocs=none -o "$PROG" "$LIBDIR/crtbegin_dynamic.o" "@$(cygpath -m "$OBJ/objects.rsp")" "$BUILTINS" \
     -L"$LIBDIR" -lc -lm -ldl -llog "$LIBDIR/crtend_android.o"
   QEMU="${QEMU:-env} -L $MEGLER_ANDROID_SYSTEM"
   [ "$QEMU" = "env -L $MEGLER_ANDROID_SYSTEM" ] && { echo "MEGLER_ANDROID_SYSTEM needs qemu: an ARM ABI" >&2; exit 2; }
 else
-  "$LLVM/clang.exe" --target=$TRIPLE$API "--sysroot=$SYSROOT" "${ARCH_FLAGS[@]}" -static -nostdlib -fuse-ld=lld -Wl,-z,max-page-size=4096 \
+  "$LLVM/clang$EXE" --target=$TRIPLE$API "--sysroot=$SYSROOT" "${ARCH_FLAGS[@]}" -static -nostdlib -fuse-ld=lld -Wl,-z,max-page-size=4096 \
     -o "$PROG" "$LIBDIR/crtbegin_static.o" "@$(cygpath -m "$OBJ/objects.rsp")" \
     -Wl,--start-group "$LIBDIR/libm.a" "$LIBDIR/libdl.a" "$BUILTINS" "$LIBDIR/libc.a" -Wl,--end-group "$LIBDIR/crtend_android.o"
 fi
