@@ -38,7 +38,9 @@ jobs:
             https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
           unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdline-tools-extract"
           mv "$RUNNER_TEMP/cmdline-tools-extract/cmdline-tools" "$SDK/cmdline-tools/latest"
-          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
+          # (pipefail + yes: sdkmanager stops reading and yes dies of SIGPIPE, which pipefail
+          #  would turn into this step's failure -- a failed license step surfaces in the install.)
+          { yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null; } || true
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
             "build-tools;29.0.3" "platforms;android-30"
           echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
@@ -89,7 +91,7 @@ jobs:
           APK=build/android/MeglerDroid-armeabi-v7a.apk
           ls -lh "$APK"
           unzip -l "$APK" | grep -E "classes\.dex|lib/armeabi-v7a/libmegler\.so"
-          "$ANDROID_SDK/build-tools/29.0.3/aapt" dump badging "$APK" | head -n 12
+          "$ANDROID_SDK/build-tools/29.0.3/aapt" dump badging "$APK" | sed -n '1,12p'
 
       - uses: actions/upload-artifact@v4
         with:
