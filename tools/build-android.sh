@@ -186,6 +186,25 @@ for s in "${SRCS[@]}" "${ZSRCS[@]}"; do
   [ -f "$OBJ/$(echo "$s" | tr '/' '_').o" ] || { echo "not compiled: $s" >&2; missing=1; }
 done
 [ "$missing" = 0 ] || exit 1
+# (Fork, Linux/CI: with the NDK r21e clang 9, the emulated TLS in mg_host_android.c calls
+#  __aeabi_read_tp and the builtins' .ARM.exidx sections name __aeabi_unwind_cpp_pr0 -- two AABI
+#  helpers from libgcc that the newer standalone LLVM upstream links against does not need.
+#  Provide them here: read the TPIDRURW thread pointer, and a personality that always answers
+#  _URC_CONTINUE_UNWIND (0) -- the core is C, so no C++ cleanup ever runs through these frames.)
+if [ "$ABI" = armeabi-v7a ]; then
+  cat > "$OBJ/aeabi_stubs.c" <<'EOF'
+void *__aeabi_read_tp(void) {
+  void *tp;
+  __asm__ volatile("mrc p15, 0, %0, c13, c0, 3" : "=r"(tp));
+  return tp;
+}
+int __aeabi_unwind_cpp_pr0(void *a, void *b, void *c, void *d, void *e) {
+  (void)a; (void)b; (void)c; (void)d; (void)e;
+  return 0;
+}
+EOF
+  "$LLVM/clang$EXE" "${FLAGS[@]}" -c "$OBJ/aeabi_stubs.c" -o "$OBJ/aeabi_stubs.o" || exit 1
+fi
 for o in "$OBJ/"*.o; do printf '"%s"\n' "$(cygpath -m "$o")"; done > "$OBJ/objects.rsp"
 
 if [ "$WHAT" = lib ]; then
