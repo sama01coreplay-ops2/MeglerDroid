@@ -1,0 +1,98 @@
+# Fork CI: builds the MeglerDroid shell APK for armeabi-v7a only (Android 5.1.1 ARM32 target,
+# no arm64-v8a in v1) with the upstream's pinned 2020 toolchain: NDK r21e, JDK 8, SDK
+# build-tools 29.0.3 + platform android-30. --no-root/--no-google/--no-settings/--no-demo make
+# this a core+shell smoke APK (compiles libmegler.so and the Java shell); the full APK with the
+# Android 9 root (tools/dvm-android-root.sh) is a later step, once the root generation is
+# measured in CI too.
+name: build-apk
+
+on:
+  push:
+    branches: [mods-v1, megler]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk-armeabi-v7a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # sdkmanager (recent cmdline-tools) needs a modern JDK; the build itself needs JDK 8
+      # (javac -source 1.7 with the API 19 bootclasspath, tools/build-android-apk.sh).
+      - name: JDK 17 (for sdkmanager)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK (build-tools 29.0.3, platform android-30)
+        run: |
+          set -euo pipefail
+          SDK="$RUNNER_TEMP/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -sSL -o "$RUNNER_TEMP/cmdline-tools.zip" \
+            https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip
+          unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$RUNNER_TEMP/cmdline-tools-extract"
+          mv "$RUNNER_TEMP/cmdline-tools-extract/cmdline-tools" "$SDK/cmdline-tools/latest"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
+            "build-tools;29.0.3" "platforms;android-30"
+          echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
+
+      - name: JDK 8 (the build's javac)
+        id: java8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Cache NDK r21e
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-ndk-r21e
+          key: android-ndk-r21e-linux-x86_64-v1
+
+      - name: Download NDK r21e
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -sSL -o "$RUNNER_TEMP/ndk.zip" \
+            https://dl.google.com/android/repository/android-ndk-r21e-linux-x86_64.zip
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+
+      # Optional at build time (tools/build-android.sh compiles sqlite/webp in only when the
+      # fetched sources are there); never block the smoke build on a dead mirror.
+      - name: Fetch sqlite3 / libwebp sources (optional)
+        run: |
+          bash tools/sqlite-fetch.sh || echo "::warning::sqlite fetch failed, building without MG_HAVE_SQLITE"
+          bash tools/webp-fetch.sh || echo "::warning::webp fetch failed, building without webp"
+
+      - name: Build MeglerDroid-armeabi-v7a.apk (no root, no Google)
+        env:
+          MEGLER_NDK: ${{ runner.temp }}/android-ndk-r21e
+          MEGLER_LLVM: ${{ runner.temp }}/android-ndk-r21e/toolchains/llvm/prebuilt/linux-x86_64/bin
+          MEGLER_ANDROID_SDK: ${{ env.ANDROID_SDK }}
+          MEGLER_JDK: ${{ steps.java8.outputs.path }}
+        run: |
+          set -euo pipefail
+          bash tools/build-android.sh apk armeabi-v7a \
+            --no-webview --no-root --no-google --no-settings --no-demo
+
+      - name: Check the APK
+        run: |
+          set -euo pipefail
+          APK=build/android/MeglerDroid-armeabi-v7a.apk
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -E "classes\.dex|lib/armeabi-v7a/libmegler\.so"
+          "$ANDROID_SDK/build-tools/29.0.3/aapt" dump badging "$APK" | head -n 12
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeglerDroid-armeabi-v7a-no-root
+          path: build/android/MeglerDroid-armeabi-v7a.apk
+          if-no-files-found: error
