@@ -68,9 +68,9 @@ jobs:
             https://github.com/Computershik73/megler-w10m/releases/download/v0.1.0.1055/Megler_0.1.0.1055_ARM.appx
           ls -lh "$APPX_PATH"
 
-      # The .appx is a zip; the Android root rides inside it (framework DEXes + ARM libcore
-      # natives + framework-res), laid out like build/android9/root. Find its prefix by the
-      # framework marker instead of assuming a folder name, and fail loudly if it is absent.
+      # The .appx is a zip; the Android root rides inside it under android/ (framework DEXes +
+      # ARM libcore natives + framework-res), laid out like build/android9/root. Find its prefix
+      # by the framework marker instead of assuming a folder name, and fail loudly if absent.
       - name: Extract the Android root from the .appx
         run: |
           set -euo pipefail
@@ -80,7 +80,7 @@ jobs:
           appx = os.environ["APPX_PATH"]
           z = zipfile.ZipFile(appx)
           names = z.namelist()
-          marker = [n for n in names if n.endswith("root/framework/megler-framework.dex")]
+          marker = [n for n in names if n.endswith("android/framework/megler-framework.dex")]
           print("framework markers:", marker)
           if not marker:
               print("entries containing framework/:")
